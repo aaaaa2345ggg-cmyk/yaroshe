@@ -68,6 +68,8 @@ button.deck{cursor:pointer;padding:0}button.deck:disabled{opacity:1;cursor:defau
 .fly-card{position:fixed!important;z-index:20;pointer-events:none;margin:0!important;transform-origin:top left;animation:none!important}
 @media(prefers-reduced-motion:reduce){.hand button.card.playable{animation:none!important}}
 .player-stats{color:#ffdf87!important;font-size:11px;font-weight:750;white-space:nowrap}
+
+.leaderboard{margin-top:26px}.leader-head,.board-row{display:flex;align-items:center;gap:12px;justify-content:space-between}.board-head h2{margin:0}.board-row{padding:11px 4px;border-top:1px solid var(--line)}.board-row b{color:#ffda6c;min-width:38px}.board-row span{flex:1;overflow-wrap:anywhere}.board-row small{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -76,11 +78,18 @@ button.deck{cursor:pointer;padding:0}button.deck:disabled{opacity:1;cursor:defau
 <section id="home" class="home">
 <div><div class="eyebrow">A game for friends</div><h1>Play your<br><span>colors.</span></h1><p class="intro">Match colors and symbols, play action cards, and be the first to empty your hand.</p>
 <div class="preview" aria-hidden="true"><div class="card" style="--c:var(--coral)"><span class="symbol">7</span></div><div class="card" style="--c:var(--gold)"><span class="symbol">↻</span></div><div class="card" style="--c:var(--mint)"><span class="symbol">3</span></div><div class="card" style="--c:var(--blue)"><span class="symbol">⊘</span></div></div></div>
-<div class="panel"><h2>Join the table</h2><p>Start a room or enter a friend’s code.</p>
-<label class="field" for="name">Your name</label><input id="name" maxlength="20" placeholder="Enter a nickname" autocomplete="nickname">
-<button class="primary wide" id="create">Create room</button><div class="divider">or join a room</div>
+<div id="authPanel" class="panel"><h2>Player profile</h2><p>Save your wins and return to your games.</p>
+<label class="field" for="name">Player name</label><input id="name" maxlength="20" placeholder="Choose a player name" autocomplete="nickname">
+<button class="primary wide" id="createProfile">Create profile</button><div class="divider">or log in</div>
+<label class="field" for="loginCode">Player key</label><input id="loginCode" type="password" autocomplete="off" placeholder="Paste your saved player key">
+<button class="secondary wide" id="loginProfile">Log in</button><div id="authError" class="error" role="alert"></div></div>
+<div id="roomPanel" class="panel hidden"><div class="eyebrow">Your profile</div><h2 id="profileName"></h2><p id="profileStats"></p>
+<button id="showKey" class="secondary wide">Show my player key</button><div id="keyArea" class="hidden"><p>Keep this key private. Save it somewhere to log in on another device.</p><input id="keyValue" readonly aria-label="Your private player key"><button id="copyKey" class="secondary wide">Copy key</button></div>
+<button id="resumeGame" class="primary wide hidden">Resume saved game</button>
+<div class="divider">play together</div><button class="primary wide" id="create">Create room</button>
 <label class="field" for="code">Room code</label><input id="code" maxlength="6" placeholder="6-character code" autocapitalize="characters">
-<button class="secondary wide" id="join">Join room</button><div id="homeError" class="error" role="alert"></div></div>
+<button class="secondary wide" id="join">Join room</button><div id="homeError" class="error" role="alert"></div>
+<button id="signOut" class="secondary wide">Log out</button></div>
 </section>
 <section id="game" class="hidden">
 <div class="roomhead"><div><div class="eyebrow">Your room</div><h2>Table <span id="roomCode" class="code"></span></h2></div><button id="copy" class="secondary">Copy code</button></div>
@@ -88,8 +97,9 @@ button.deck{cursor:pointer;padding:0}button.deck:disabled{opacity:1;cursor:defau
 <div id="lobbyControls" class="handhead"><p id="lobbyText">Invite at least one friend to start.</p><button id="start" class="primary">Start game</button></div>
 <div id="playArea" class="hidden"><div class="handhead"><h3>Your hand</h3><button id="draw" class="secondary">Draw a card</button></div><p id="hint" aria-live="polite"></p><div id="hand" class="hand"></div></div>
 <p id="log" class="log" aria-live="polite"></p><div id="gameError" class="error" role="alert"></div>
-<button id="restart" class="primary hidden">Play again</button>
+<button id="restart" class="primary hidden">Play again</button><button id="menuGame" class="secondary">Back to menu</button>
 </section>
+<section class="panel leaderboard" id="leaderboard"><div class="leader-head"><div><div class="eyebrow">All players</div><h2>Leaderboard</h2></div><button class="secondary" id="refreshBoard">Refresh</button></div><p>Ranked by total wins.</p><div id="boardRows" aria-live="polite">Loading leaderboard...</div></section>
 <details class="rules"><summary>How to play</summary><ul><li>Each player starts with seven cards. Match the top card by color or symbol.</li><li>Skip skips the next player. Reverse changes direction. Draw 2 makes the next player draw two and lose their turn.</li><li>Wild lets you choose a color. Wild 4 also makes the next player draw four and lose their turn. You can play it only if you have no card matching the current color.</li><li>If you draw, your turn ends. The first player with no cards wins. In a two-player game, Reverse acts like Skip.</li></ul></details>
 </main>
 <div id="picker" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Choose a color"><div class="panel"><h2>Choose a color</h2><div class="colors" id="colorButtons"></div><button id="cancel" class="secondary wide">Cancel</button></div></div>
@@ -113,9 +123,24 @@ async function api(endpoint,body){const r=await fetch('/api/'+endpoint,{method:'
 function showGame(){$('home').classList.add('hidden');$('game').classList.remove('hidden');render();}
 function loadStats(name){try{const all=JSON.parse(localStorage.getItem('prismStats')||'{}');return all[name.trim().toLowerCase()]||{games:0,wins:0};}catch{return {games:0,wins:0};}}
 function saveStats(name,stats){if(!stats)return;try{const all=JSON.parse(localStorage.getItem('prismStats')||'{}');all[name.trim().toLowerCase()]=stats;localStorage.setItem('prismStats',JSON.stringify(all));}catch{}}
-async function enter(kind){const err=$('homeError');err.textContent='';try{const data=await api(kind,{name:$('name').value,code:$('code').value,stats:loadStats($('name').value)});session={id:data.id,code:data.state.code};sessionStorage.setItem('prismSession',JSON.stringify(session));state=data.state;showGame();}catch(e){err.textContent=e.message;}}
+
+let profile=null,profileCode='',resume=null,boardFinished=false;
+function setProfile(p,code,next){profile=p;profileCode=code;resume=next||null;try{localStorage.setItem('prismPlayerKey',code);}catch{};profileUI();}
+function profileUI(){const logged=!!profile;$('authPanel').classList.toggle('hidden',logged);$('roomPanel').classList.toggle('hidden',!logged);if(!logged)return;
+$('profileName').textContent=profile.name;const st=profile.stats;const rate=st.games?Math.round(100*st.wins/st.games)+'%':'—';$('profileStats').textContent=st.wins+' wins · '+rate+' win rate · '+st.games+' games';$('resumeGame').classList.toggle('hidden',!resume);}
+async function authenticate(create){const err=$('authError');err.textContent='';try{const code=$('loginCode').value.trim();const name=$('name').value.trim();const d=await api(create?'profile/create':'profile/login',create?{name,stats:loadStats(name)}:{profileCode:code});setProfile(d.profile,create?d.code:code,d.resume);$('loginCode').value='';if(create){$('keyArea').classList.remove('hidden');$('keyValue').value=profileCode;}await refreshBoard();}catch(e){err.textContent=e.message;}}
+$('createProfile').onclick=()=>authenticate(true);$('loginProfile').onclick=()=>authenticate(false);
+$('showKey').onclick=()=>{$('keyArea').classList.toggle('hidden');$('keyValue').value=profileCode;};
+$('copyKey').onclick=async()=>{try{await navigator.clipboard.writeText(profileCode);$('copyKey').textContent='Copied';}catch{$('keyValue').select();}};
+$('signOut').onclick=()=>{try{localStorage.removeItem('prismPlayerKey');sessionStorage.removeItem('prismSession');}catch{}profile=null;profileCode='';resume=null;state=null;session=null;$('keyArea').classList.add('hidden');$('keyValue').value='';profileUI();};
+$('resumeGame').onclick=async()=>{if(!resume)return;try{const d=await api('state',resume);session=resume;sessionStorage.setItem('prismSession',JSON.stringify(session));state=d.state;showGame();}catch(e){$('homeError').textContent=e.message;resume=null;profileUI();}};
+$('menuGame').onclick=async()=>{session=null;state=null;sessionStorage.removeItem('prismSession');$('game').classList.add('hidden');$('home').classList.remove('hidden');try{const d=await api('profile/login',{profileCode});setProfile(d.profile,profileCode,d.resume);}catch{}await refreshBoard();};
+async function refreshBoard(){try{const d=await api('leaderboard',{});const box=$('boardRows');box.replaceChildren();if(!d.players.length){box.textContent='No players yet.';return;}d.players.forEach((p,i)=>{const row=document.createElement('div');row.className='board-row';const rank=document.createElement('b');rank.textContent='#'+(i+1);const name=document.createElement('span');name.textContent=p.name;const stats=document.createElement('small');stats.textContent=p.wins+' wins · '+(p.games?Math.round(100*p.wins/p.games)+'%':'—');row.append(rank,name,stats);box.append(row);});}catch(e){$('boardRows').textContent='Leaderboard unavailable. Try refreshing.';}}
+$('refreshBoard').onclick=refreshBoard;
+
+async function enter(kind){if(!profileCode)return;const err=$('homeError');err.textContent='';try{const d=await api(kind,{profileCode,code:$('code').value});session={id:d.id,code:d.state.code};sessionStorage.setItem('prismSession',JSON.stringify(session));state=d.state;showGame();}catch(e){err.textContent=e.message;}}
 $('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');$('code').oninput=()=>{$('code').value=$('code').value.toUpperCase().replace(/[^A-F0-9]/g,'');};
-function render(){if(!state)return;const s=state;const mark=JSON.stringify([s.top,s.color,s.log,s.players.map(p=>p.count)]);const placed=lastPlacement!==null&&mark!==lastPlacement&&s.log?.includes(' played ');lastPlacement=mark;if(placed)playPlaceSound();const myTurn=s.phase==='playing'&&s.players[s.turn]?.id===s.you;
+function render(){if(!state)return;const s=state;const mark=JSON.stringify([s.top,s.color,s.log,s.players.map(p=>p.count)]);const placed=lastPlacement!==null&&mark!==lastPlacement&&s.log?.includes(' played ');lastPlacement=mark;if(placed)playPlaceSound();if(s.phase==='finished'&&!boardFinished){boardFinished=true;refreshBoard();}if(s.phase!=='finished')boardFinished=false;const myTurn=s.phase==='playing'&&s.players[s.turn]?.id===s.you;
 $('roomCode').textContent=s.code;$('players').replaceChildren();for(let i=0;i<s.players.length;i++){
 const p=s.players[i],el=document.createElement('div');const active=s.phase==='playing'&&i===s.turn;el.className='player'+(active?' active':'');
 const avatar=document.createElement('div');avatar.className='avatar';const shades=['#b9a4ff','#ffbb70','#70dcb5','#80b6ff','#ff95aa','#d1dd75','#8ddce6','#e7a4e2'];const skin=['#f4bb8d','#b97750','#e9a878','#815039'][i%4];const hair=['#49314b','#352b35','#754225','#272239'][i%4];
@@ -133,7 +158,7 @@ for(const c of colors){const b=document.createElement('button');b.textContent=c[
 $('cancel').onclick=()=>{$('picker').classList.add('hidden');chosenIndex=null;};document.addEventListener('keydown',e=>{if(e.key==='Escape')$('cancel').click();});
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(session.code);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy code',1500);}catch{$('gameError').textContent='Room code: '+session.code;}};
 setInterval(async()=>{if(!session||busy||polling)return;polling=true;const seen=revision;try{const d=await api('state',session);if(!busy&&seen===revision&&JSON.stringify(d.state)!==JSON.stringify(state)){state=d.state;render();}}catch(e){if(!busy)$('gameError').textContent=e.message;}finally{polling=false;}},1200);
-(async()=>{try{const saved=sessionStorage.getItem('prismSession');if(!saved)return;const previous=JSON.parse(saved);const d=await api('state',previous);session=previous;state=d.state;showGame();}catch{sessionStorage.removeItem('prismSession');}})();
+(async()=>{await refreshBoard();try{const key=localStorage.getItem('prismPlayerKey');if(!key){profileUI();return;}const d=await api('profile/login',{profileCode:key});setProfile(d.profile,key,d.resume);const saved=sessionStorage.getItem('prismSession');if(saved){try{const prev=JSON.parse(saved);const st=await api('state',prev);session=prev;state=st.state;showGame();}catch{sessionStorage.removeItem('prismSession');}}}catch{localStorage.removeItem('prismPlayerKey');profileUI();}})();
 </script>
 </body>
 </html>
