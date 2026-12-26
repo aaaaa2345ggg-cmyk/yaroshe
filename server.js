@@ -44,4 +44,4 @@ if(url.pathname==='/api/action')return await withRoom(code,async()=>{const r=roo
 return respond(res,404,{error:'Not found.'});
 }catch(e){return respond(res,400,{error:safe.has(e.message)?e.message:'Could not save or load the game. Please try again.'});}});
 (async()=>{await db.init();for(const r of await db.loadRooms())rooms.set(r.code,r);const port=process.env.PORT||3000;server.listen(port,'0.0.0.0',()=>console.log('Prism Table is running on port '+port));})().catch(e=>{console.error('Database setup failed:',String(e.code||e.name).replace(/[^A-Za-z0-9_]/g,'').slice(0,40));process.exitCode=1;});
-setInterval(()=>{for(const [code,r] of rooms)if(Date.now()-r.last>3*60*60*1000&&!queues.has(code))rooms.delete(code);},60000).unref();
+
