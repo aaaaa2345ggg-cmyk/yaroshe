@@ -38,7 +38,7 @@ if(r.phase!=='blackjack'||r.players[r.turn]!==p)throw Error('It is not your turn
 if(b.action==='hit'){p.bjHand.push(r.bjDeck.pop());if(bjValue(p.bjHand)>=21){p.bjStatus='done';bjNext(r);}return;}
 if(b.action==='stand'){p.bjStatus='done';bjNext(r);return;}throw Error('Unknown move.');}
 
-function snapshot(r,p){return {mode:r.mode||'uno',dealer:r.mode==='blackjack'?(r.phase==='finished'?r.dealer:[r.dealer?.[0]||null,null]):undefined,dealerValue:r.mode==='blackjack'&&r.phase==='finished'?bjValue(r.dealer):undefined,code:r.code,phase:r.phase,host:r.host===p.id,you:p.id,players:r.players.map(x=>({id:x.id,name:x.name,count:x.hand.length,stats:x.stats,...(r.mode==='blackjack'?{tokens:x.tokens,bet:x.bet||0,bjHand:x.bjHand||[],bjValue:bjValue(x.bjHand||[]),bjStatus:x.bjStatus,bjResult:x.bjResult,bjNote:x.bjNote}:{})})),turn:r.turn,color:r.color,top:r.discard.at(-1)||null,hand:p.hand,log:r.log,winner:r.winner,dir:r.dir};}
+function snapshot(r,p){return {solo:!!r.solo,mode:r.mode||'uno',dealer:r.mode==='blackjack'?(r.phase==='finished'?r.dealer:[r.dealer?.[0]||null,null]):undefined,dealerValue:r.mode==='blackjack'&&r.phase==='finished'?bjValue(r.dealer):undefined,code:r.code,phase:r.phase,host:r.host===p.id,you:p.id,players:r.players.map(x=>({id:x.id,name:x.name,bot:!!x.bot,count:x.hand.length,stats:x.stats,...(r.mode==='blackjack'?{tokens:x.tokens,bet:x.bet||0,bjHand:x.bjHand||[],bjValue:bjValue(x.bjHand||[]),bjStatus:x.bjStatus,bjResult:x.bjResult,bjNote:x.bjNote}:{})})),turn:r.turn,color:r.color,top:r.discard.at(-1)||null,hand:p.hand,log:r.log,winner:r.winner,dir:r.dir};}
 function action(r,p,b){if(b.action==='start'){if(r.host!==p.id||r.players.length<2||r.phase==='playing')throw Error('Need the host and at least two players.');start(r);return;}
 if(r.phase!=='playing'||r.players[r.turn]!==p)throw Error('It is not your turn.');
 if(b.action==='draw'){const c=draw(r);if(c)p.hand.push(c);r.log=p.name+' drew a card.';advance(r);return;}
@@ -51,6 +51,14 @@ advance(r);}
 
 function respond(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 function withRoom(code,fn){const prev=queues.get(code)||Promise.resolve();const next=prev.catch(()=>{}).then(fn);queues.set(code,next);return next.finally(()=>{if(queues.get(code)===next)queues.delete(code);});}
+function computerMove(r){
+if(r.phase!=='playing'||!r.players[r.turn]?.bot)return;
+const p=r.players[r.turn],legal=p.hand.map((c,i)=>({c,i})).filter(({c})=>c.color==='wild'?(c.rank!=='Wild 4'||!p.hand.some(x=>x.color===r.color)):(c.color===r.color||c.rank===r.discard.at(-1)?.rank));
+if(!legal.length){action(r,p,{action:'draw'});return;}
+const pick=legal[crypto.randomInt(legal.length)];
+const color=colors.slice().sort((a,b)=>p.hand.filter(c=>c.color===b).length-p.hand.filter(c=>c.color===a).length)[0];
+action(r,p,{action:'play',index:pick.i,color});
+}
 function newPlayer(profile){return {id:token(),profileId:profile.id,name:profile.name,stats:profile.stats,tokens:profile.tokens,nextClaimAt:profile.nextClaimAt,hand:[]};}
 function resumeFor(id){return [...rooms.values()].filter(r=>['lobby','playing','betting','blackjack'].includes(r.phase)).sort((a,b)=>b.last-a.last).map(r=>{const p=r.players.find(x=>x.profileId===id);return p?{code:r.code,id:p.id}:null;}).find(Boolean)||null;}
 const safe=new Set(['Tokens are not ready yet.','Tokens are not ready yet.','Finish your Blackjack round before claiming tokens.','A player is already in another Blackjack round.','Wait for the current round.','Choose a valid token amount.','Invalid player code.','That name is already taken. Log in with your player code or choose another name.','Enter a name.','Room unavailable.','Room is full.','Room expired. Create or join a room.','Need the host and at least two players.','It is not your turn.','Unknown move.','Invalid card.','Choose a color.','Match the color or symbol.','Wild 4 requires no matching color in your hand.','This profile is already at the table.']);
@@ -63,14 +71,27 @@ if(url.pathname==='/api/tokens/claim'){const profile=await db.login(b.profileCod
 if(url.pathname==='/api/leaderboard')return respond(res,200,{players:await db.leaderboard()});
 if(url.pathname==='/api/profile/create'){const name=String(b.name||'').trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,20);if(!name)throw Error('Enter a name.');const result=await db.createProfile(name,b.stats);return respond(res,200,result);}
 if(url.pathname==='/api/profile/login'){const profile=await db.login(b.profileCode);return respond(res,200,{profile,resume:resumeFor(profile.id)});}
-if(url.pathname==='/api/create'){const profile=await db.login(b.profileCode);let code;do{code=crypto.randomBytes(3).toString('hex').toUpperCase();}while(rooms.has(code));const p=newPlayer(profile);const r={code,mode:b.mode==='blackjack'?'blackjack':'uno',host:p.id,players:[p],phase:'lobby',discard:[],last:Date.now(),log:'Waiting for friends.'};await db.saveRoom(r);rooms.set(code,r);return respond(res,200,{id:p.id,state:snapshot(r,p)});}
-if(url.pathname==='/api/join'){const profile=await db.login(b.profileCode);const code=String(b.code||'').toUpperCase().trim();return await withRoom(code,async()=>{const r=rooms.get(code);if(!r)throw Error('Room unavailable.');const old=r.players.find(x=>x.profileId===profile.id);if(old)return respond(res,200,{id:old.id,state:snapshot(r,old)});if(r.phase!=='lobby')throw Error('Room unavailable.');if(r.players.length>=8)throw Error('Room is full.');const backup=structuredClone(r);const p=newPlayer(profile);r.players.push(p);r.last=Date.now();try{await db.saveRoom(r);}catch(e){rooms.set(code,backup);throw e;}return respond(res,200,{id:p.id,state:snapshot(r,p)});});}
-const code=String(b.code||'');if(url.pathname==='/api/state'){const r=rooms.get(code),p=r?.players.find(x=>x.id===b.id);if(!p)throw Error('Room expired. Create or join a room.');return respond(res,200,{state:snapshot(r,p)});}
+if(url.pathname==='/api/create'){const profile=await db.login(b.profileCode);let code;do{code=crypto.randomBytes(3).toString('hex').toUpperCase();}while(rooms.has(code));const p=newPlayer(profile);const r={code,mode:b.mode==='blackjack'?'blackjack':'uno',host:p.id,players:[p],phase:'lobby',discard:[],last:Date.now(),log:'Waiting for friends.'};
+if(b.solo===true&&r.mode==='uno'){r.solo=true;for(const name of ['Nova','Pixel'])r.players.push({id:token(),name,bot:true,hand:[]});start(r);r.botAt=Date.now()+1200;}
+await db.saveRoom(r);rooms.set(code,r);return respond(res,200,{id:p.id,state:snapshot(r,p)});}
+if(url.pathname==='/api/join'){const profile=await db.login(b.profileCode);const code=String(b.code||'').toUpperCase().trim();return await withRoom(code,async()=>{const r=rooms.get(code);if(!r)throw Error('Room unavailable.');const old=r.players.find(x=>x.profileId===profile.id);if(old)return respond(res,200,{id:old.id,state:snapshot(r,old)});if(r.solo||r.phase!=='lobby')throw Error('Room unavailable.');if(r.players.length>=8)throw Error('Room is full.');const backup=structuredClone(r);const p=newPlayer(profile);r.players.push(p);r.last=Date.now();try{await db.saveRoom(r);}catch(e){rooms.set(code,backup);throw e;}return respond(res,200,{id:p.id,state:snapshot(r,p)});});}
+const code=String(b.code||'');if(url.pathname==='/api/state')return await withRoom(code,async()=>{
+const r=rooms.get(code),p=r?.players.find(x=>x.id===b.id);
+if(!p)throw Error('Room expired. Create or join a room.');
+if(r.solo&&r.phase==='playing'&&r.players[r.turn]?.bot&&Date.now()>=(r.botAt||0)){
+const backup=structuredClone(r);
+try{computerMove(r);r.botAt=Date.now()+1100;r.last=Date.now();
+const finished=r.phase==='finished';await db.saveRoom(r,finished?(r.players.find(x=>x.name===r.winner)?.profileId||'computer'):null);
+}catch(e){rooms.set(code,backup);throw e;}
+}
+return respond(res,200,{state:snapshot(r,p)});
+});
 if(url.pathname==='/api/leave')return await withRoom(code,async()=>{
 const r=rooms.get(code),p=r?.players.find(x=>x.id===b.id);
 if(!p)throw Error('Room expired. Create or join a room.');
 const backup=structuredClone(r),index=r.players.indexOf(p),oldTurn=r.turn;
 try{
+if(r.solo){await db.deleteRoom(code);rooms.delete(code);return respond(res,200,{left:true});}
 r.players.splice(index,1);
 if(!r.players.length){await db.deleteRoom(code);rooms.delete(code);return respond(res,200,{left:true});}
 if(r.host===p.id)r.host=r.players[0].id;
@@ -86,7 +107,7 @@ r.last=Date.now();await db.saveRoom(r);
 }catch(e){rooms.set(code,backup);throw e;}
 return respond(res,200,{left:true});
 });
-if(url.pathname==='/api/action')return await withRoom(code,async()=>{const r=rooms.get(code),p=r?.players.find(x=>x.id===b.id);if(!p)throw Error('Room expired. Create or join a room.');const backup=structuredClone(r);try{if(r.mode==='blackjack'){if(b.action==='start'){const ids=r.players.map(x=>x.profileId);if([...rooms.values()].some(other=>other.code!==r.code&&other.mode==='blackjack'&&['betting','blackjack'].includes(other.phase)&&other.players.some(x=>ids.includes(x.profileId))))throw Error('A player is already in another Blackjack round.');const profiles=await db.getProfiles(ids);for(const x of r.players){const pr=profiles.find(v=>v.id===x.profileId);if(pr){x.tokens=pr.tokens;x.stats=pr.stats;}}}blackjackAction(r,p,b);}else action(r,p,b);r.last=Date.now();const finished=r.phase==='finished'&&backup.phase!=='finished';const winner=finished&&r.mode!=='blackjack'?p.profileId:null;await db.saveRoom(r,winner,finished&&r.mode==='blackjack');}catch(e){rooms.set(code,backup);throw e;}return respond(res,200,{state:snapshot(r,p)});});
+if(url.pathname==='/api/action')return await withRoom(code,async()=>{const r=rooms.get(code),p=r?.players.find(x=>x.id===b.id);if(!p)throw Error('Room expired. Create or join a room.');const backup=structuredClone(r);try{if(r.mode==='blackjack'){if(b.action==='start'){const ids=r.players.map(x=>x.profileId);if([...rooms.values()].some(other=>other.code!==r.code&&other.mode==='blackjack'&&['betting','blackjack'].includes(other.phase)&&other.players.some(x=>ids.includes(x.profileId))))throw Error('A player is already in another Blackjack round.');const profiles=await db.getProfiles(ids);for(const x of r.players){const pr=profiles.find(v=>v.id===x.profileId);if(pr){x.tokens=pr.tokens;x.stats=pr.stats;}}}blackjackAction(r,p,b);}else {action(r,p,b);if(r.solo)r.botAt=Date.now()+1100;}r.last=Date.now();const finished=r.phase==='finished'&&backup.phase!=='finished';const winner=finished&&r.mode!=='blackjack'?p.profileId:null;await db.saveRoom(r,winner,finished&&r.mode==='blackjack');}catch(e){rooms.set(code,backup);throw e;}return respond(res,200,{state:snapshot(r,p)});});
 return respond(res,404,{error:'Not found.'});
 }catch(e){return respond(res,400,{error:safe.has(e.message)?e.message:'Could not save or load the game. Please try again.'});}});
 (async()=>{await db.init();for(const r of await db.loadRooms())rooms.set(r.code,r);const port=process.env.PORT||3000;server.listen(port,'0.0.0.0',()=>console.log('Prism Table is running on port '+port));})().catch(e=>{console.error('Database setup failed:',String(e.code||e.name).replace(/[^A-Za-z0-9_]/g,'').slice(0,40));process.exitCode=1;});
