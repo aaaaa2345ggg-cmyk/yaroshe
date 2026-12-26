@@ -70,6 +70,14 @@ button.deck{cursor:pointer;padding:0}button.deck:disabled{opacity:1;cursor:defau
 .player-stats{color:#ffdf87!important;font-size:11px;font-weight:750;white-space:nowrap}
 
 .leaderboard{margin-top:26px}.leader-head,.board-row{display:flex;align-items:center;gap:12px;justify-content:space-between}.board-head h2{margin:0}.board-row{padding:11px 4px;border-top:1px solid var(--line)}.board-row b{color:#ffda6c;min-width:38px}.board-row span{flex:1;overflow-wrap:anywhere}.board-row small{color:var(--muted)}
+
+.mode-picker{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.mode-picker button{padding:12px 8px}.mode-picker button[aria-pressed="true"]{border:2px solid #ffe16d;background:#51411d;color:#fff2a8}
+.token-box{border:1px solid #a37f2e;background:#3b3221;border-radius:14px;padding:12px;margin:12px 0;color:#ffe18b}.token-box b{font-size:20px}.token-box small{display:block;color:#e1d4ad;margin-top:4px}
+.bj-table{border:8px solid #765032;border-radius:38px;background:radial-gradient(ellipse at center,#218559,#104c37);box-shadow:inset 0 0 0 2px #e5b46a,0 6px 0 #49301f;padding:20px;min-height:260px}
+.bj-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:14px 0}.bj-cards{display:flex;gap:6px;flex-wrap:wrap}.bj-card{width:63px;height:90px;background:#fff9ed;color:#232136;border:2px solid #e5d9c6;border-radius:8px;box-shadow:0 4px 0 #b5a58e,0 6px 9px #0004;display:grid;place-items:center;font-size:24px;font-weight:900;animation:dealIn .25s both}
+.bj-card.red{color:#c32840}.bj-card.back{background:repeating-linear-gradient(45deg,#47346a 0 6px,#302344 6px 12px);color:#fff3bd}
+.bj-seat{background:#173e33;border:1px solid #82ad91;border-radius:16px;padding:12px;margin:10px 0}.bj-seat.active{border-color:#ffe16d;box-shadow:0 0 0 2px #ffe16d88}.bj-seat small{color:#d0e8d8}.bj-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0}.bj-controls input{width:110px}
+@media(prefers-reduced-motion:reduce){.bj-card{animation:none}}
 </style>
 </head>
 <body>
@@ -83,21 +91,21 @@ button.deck{cursor:pointer;padding:0}button.deck:disabled{opacity:1;cursor:defau
 <button class="primary wide" id="createProfile">Create profile</button><div class="divider">or log in</div>
 <label class="field" for="loginCode">Player key</label><input id="loginCode" type="password" autocomplete="off" placeholder="Paste your saved player key">
 <button class="secondary wide" id="loginProfile">Log in</button><div id="authError" class="error" role="alert"></div></div>
-<div id="roomPanel" class="panel hidden"><div class="eyebrow">Your profile</div><h2 id="profileName"></h2><p id="profileStats"></p>
+<div id="roomPanel" class="panel hidden"><div class="eyebrow">Your profile</div><h2 id="profileName"></h2><p id="profileStats"></p><div class="token-box"><b id="tokenBalance">1,000 tokens</b><small>Play-only tokens</small><button id="claimTokens" class="secondary wide">Claim 100 tokens</button></div>
 <button id="showKey" class="secondary wide">Show my player key</button><div id="keyArea" class="hidden"><p>Keep this key private. Save it somewhere to log in on another device.</p><input id="keyValue" readonly aria-label="Your private player key"><button id="copyKey" class="secondary wide">Copy key</button></div>
 <button id="resumeGame" class="primary wide hidden">Resume saved game</button>
-<div class="divider">play together</div><button class="primary wide" id="create">Create room</button>
+<div class="divider">choose a game</div><div class="mode-picker"><button class="secondary" data-mode="uno" aria-pressed="true">UNO-style Cards</button><button class="secondary" data-mode="blackjack" aria-pressed="false">Blackjack</button></div><button class="primary wide" id="create">Create room</button>
 <label class="field" for="code">Room code</label><input id="code" maxlength="6" placeholder="6-character code" autocapitalize="characters">
 <button class="secondary wide" id="join">Join room</button><div id="homeError" class="error" role="alert"></div>
 <button id="signOut" class="secondary wide">Log out</button></div>
 </section>
 <section id="game" class="hidden">
 <div class="roomhead"><div><div class="eyebrow">Your room</div><h2>Table <span id="roomCode" class="code"></span></h2></div><button id="copy" class="secondary">Copy code</button></div>
-<div class="table"><div id="players" class="players"></div><div id="center" class="center"></div><div id="tableStatus" class="status" style="text-align:center"></div></div>
+<div id="unoArea"><div class="table"><div id="players" class="players"></div><div id="center" class="center"></div><div id="tableStatus" class="status" style="text-align:center"></div></div>
 <div id="lobbyControls" class="handhead"><p id="lobbyText">Invite at least one friend to start.</p><button id="start" class="primary">Start game</button></div>
 <div id="playArea" class="hidden"><div class="handhead"><h3>Your hand</h3><button id="draw" class="secondary">Draw a card</button></div><p id="hint" aria-live="polite"></p><div id="hand" class="hand"></div></div>
-<p id="log" class="log" aria-live="polite"></p><div id="gameError" class="error" role="alert"></div>
-<button id="restart" class="primary hidden">Play again</button><button id="menuGame" class="secondary">Back to menu</button>
+<p id="log" class="log" aria-live="polite"></p>
+<button id="restart" class="primary hidden">Play again</button></div><div id="bjArea" class="hidden"><div id="bjTable" class="bj-table"></div><div id="bjControls" class="bj-controls"></div></div><div id="gameError" class="error" role="alert"></div><button id="menuGame" class="secondary">Back to menu</button>
 </section>
 <section class="panel leaderboard" id="leaderboard"><div class="leader-head"><div><div class="eyebrow">All players</div><h2>Leaderboard</h2></div><button class="secondary" id="refreshBoard">Refresh</button></div><p>Ranked by total wins.</p><div id="boardRows" aria-live="polite">Loading leaderboard...</div></section>
 <details class="rules"><summary>How to play</summary><ul><li>Each player starts with seven cards. Match the top card by color or symbol.</li><li>Skip skips the next player. Reverse changes direction. Draw 2 makes the next player draw two and lose their turn.</li><li>Wild lets you choose a color. Wild 4 also makes the next player draw four and lose their turn. You can play it only if you have no card matching the current color.</li><li>If you draw, your turn ends. The first player with no cards wins. In a two-player game, Reverse acts like Skip.</li></ul></details>
@@ -127,7 +135,7 @@ function saveStats(name,stats){if(!stats)return;try{const all=JSON.parse(localSt
 let profile=null,profileCode='',resume=null,boardFinished=false;
 function setProfile(p,code,next){profile=p;profileCode=code;resume=next||null;try{localStorage.setItem('prismPlayerKey',code);}catch{};profileUI();}
 function profileUI(){const logged=!!profile;$('authPanel').classList.toggle('hidden',logged);$('roomPanel').classList.toggle('hidden',!logged);if(!logged)return;
-$('profileName').textContent=profile.name;const st=profile.stats;const rate=st.games?Math.round(100*st.wins/st.games)+'%':'—';$('profileStats').textContent=st.wins+' wins · '+rate+' win rate · '+st.games+' games';$('resumeGame').classList.toggle('hidden',!resume);}
+$('profileName').textContent=profile.name;const st=profile.stats;const rate=st.games?Math.round(100*st.wins/st.games)+'%':'—';$('profileStats').textContent=st.wins+' wins · '+rate+' win rate · '+st.games+' games';updateTokenUI();$('resumeGame').classList.toggle('hidden',!resume);}
 async function authenticate(create){const err=$('authError');err.textContent='';try{const code=$('loginCode').value.trim();const name=$('name').value.trim();const d=await api(create?'profile/create':'profile/login',create?{name,stats:loadStats(name)}:{profileCode:code});setProfile(d.profile,create?d.code:code,d.resume);$('loginCode').value='';if(create){$('keyArea').classList.remove('hidden');$('keyValue').value=profileCode;}await refreshBoard();}catch(e){err.textContent=e.message;}}
 $('createProfile').onclick=()=>authenticate(true);$('loginProfile').onclick=()=>authenticate(false);
 $('showKey').onclick=()=>{$('keyArea').classList.toggle('hidden');$('keyValue').value=profileCode;};
@@ -138,9 +146,28 @@ $('menuGame').onclick=async()=>{session=null;state=null;sessionStorage.removeIte
 async function refreshBoard(){try{const d=await api('leaderboard',{});const box=$('boardRows');box.replaceChildren();if(!d.players.length){box.textContent='No players yet.';return;}d.players.forEach((p,i)=>{const row=document.createElement('div');row.className='board-row';const rank=document.createElement('b');rank.textContent='#'+(i+1);const name=document.createElement('span');name.textContent=p.name;const stats=document.createElement('small');stats.textContent=p.wins+' wins · '+(p.games?Math.round(100*p.wins/p.games)+'%':'—');row.append(rank,name,stats);box.append(row);});}catch(e){$('boardRows').textContent='Leaderboard unavailable. Try refreshing.';}}
 $('refreshBoard').onclick=refreshBoard;
 
-async function enter(kind){if(!profileCode)return;const err=$('homeError');err.textContent='';try{const d=await api(kind,{profileCode,code:$('code').value});session={id:d.id,code:d.state.code};sessionStorage.setItem('prismSession',JSON.stringify(session));state=d.state;showGame();}catch(e){err.textContent=e.message;}}
+
+let selectedMode='uno',bjBetDraft=10;
+for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>{selectedMode=button.dataset.mode;for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b===button));};
+function updateTokenUI(){if(!profile)return;const at=Date.parse(profile.nextClaimAt),left=Math.max(0,Math.ceil((at-Date.now())/1000)||0);$('tokenBalance').textContent=(profile.tokens??1000)+' tokens';const label=left?'Claim 100 in '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Claim 100 tokens';for(const id of ['claimTokens','bjClaim']){const b=$(id);if(b){b.textContent=label;b.disabled=left>0||busy;}}}
+async function claimTokens(){try{const d=await api('tokens/claim',{profileCode});profile=d.profile;profileUI();if(session){const st=await api('state',session);state=st.state;render();}updateTokenUI();}catch(e){$(session?'gameError':'homeError').textContent=e.message;}}
+$('claimTokens').onclick=claimTokens;setInterval(updateTokenUI,1000);
+function bjCard(c){const el=document.createElement('div');el.className='bj-card';if(!c){el.classList.add('back');el.textContent='✦';return el;}if(['hearts','diamonds'].includes(c.suit))el.classList.add('red');const suit={spades:'♠',hearts:'♥',diamonds:'♦',clubs:'♣'}[c.suit];el.textContent=c.rank+suit;el.setAttribute('aria-label',c.rank+' of '+c.suit);return el;}
+function renderBJ(s){$('roomCode').textContent=s.code;const box=$('bjTable'),controls=$('bjControls');box.replaceChildren();controls.replaceChildren();
+const title=document.createElement('div');title.className='eyebrow';title.textContent='Blackjack';box.append(title);
+if(s.phase==='lobby'){const p=document.createElement('p');p.textContent='Waiting for players. Blackjack can also be played solo.';box.append(p);}
+else{const d=document.createElement('div');d.className='bj-row';const label=document.createElement('b');label.textContent='Dealer'+(s.phase==='finished'?' · '+s.dealerValue:'');const cards=document.createElement('div');cards.className='bj-cards';for(const c of s.dealer||[])cards.append(bjCard(c));d.append(label,cards);box.append(d);}
+for(let i=0;i<s.players.length;i++){const p=s.players[i],seat=document.createElement('div');seat.className='bj-seat'+(s.phase==='blackjack'&&s.turn===i?' active':'');const name=document.createElement('b');name.textContent=p.name+(p.id===s.you?' (you)':'')+' · '+p.tokens+' tokens';seat.append(name);const info=document.createElement('small');info.textContent=s.phase==='betting'?(p.bet?'Bet: '+p.bet:'Choosing a bet'):s.phase==='lobby'?' Ready':(p.bjNote||('Total '+p.bjValue))+' · Bet '+p.bet;seat.append(document.createElement('br'),info);if(p.bjHand?.length){const cards=document.createElement('div');cards.className='bj-cards';for(const c of p.bjHand)cards.append(bjCard(c));seat.append(cards);}box.append(seat);}
+const me=s.players.find(p=>p.id===s.you);const addButton=(text,fn,cls='primary')=>{const b=document.createElement('button');b.className=cls;b.textContent=text;b.disabled=busy;b.onclick=fn;controls.append(b);return b;};
+if(s.phase==='lobby'||s.phase==='finished'){if(s.host)addButton(s.phase==='finished'?'Next round':'Start Blackjack',()=>act({action:'start'}));else controls.textContent='Waiting for the host.';}
+else if(s.phase==='betting'){if(me.bet)controls.textContent='Bet placed. Waiting for the others.';else if(me.tokens>0){const input=document.createElement('input');input.type='number';input.min='1';input.max=String(me.tokens);input.value=String(Math.min(bjBetDraft,me.tokens));input.setAttribute('aria-label','Token bet');input.oninput=()=>{bjBetDraft=Number(input.value)||1;};controls.append(input);addButton('Place token bet',()=>act({action:'bet',amount:Number(input.value)}));}else{const b=addButton('Claim 100 tokens',claimTokens,'secondary');b.id='bjClaim';updateTokenUI();}}
+else if(s.phase==='blackjack'){if(s.players[s.turn]?.id===s.you){addButton('Hit',()=>act({action:'hit'}));addButton('Stand',()=>act({action:'stand'}),'secondary');}else controls.textContent='Waiting for '+(s.players[s.turn]?.name||'the dealer')+'.';}
+$('log').textContent=s.log||'';if(s.phase==='finished'&&!boardFinished){boardFinished=true;refreshBoard();}if(s.phase!=='finished')boardFinished=false;
+}
+
+async function enter(kind){if(!profileCode)return;const err=$('homeError');err.textContent='';try{const d=await api(kind,{profileCode,code:$('code').value,mode:selectedMode});session={id:d.id,code:d.state.code};sessionStorage.setItem('prismSession',JSON.stringify(session));state=d.state;showGame();}catch(e){err.textContent=e.message;}}
 $('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');$('code').oninput=()=>{$('code').value=$('code').value.toUpperCase().replace(/[^A-F0-9]/g,'');};
-function render(){if(!state)return;const s=state;const mark=JSON.stringify([s.top,s.color,s.log,s.players.map(p=>p.count)]);const placed=lastPlacement!==null&&mark!==lastPlacement&&s.log?.includes(' played ');lastPlacement=mark;if(placed)playPlaceSound();if(s.phase==='finished'&&!boardFinished){boardFinished=true;refreshBoard();}if(s.phase!=='finished')boardFinished=false;const myTurn=s.phase==='playing'&&s.players[s.turn]?.id===s.you;
+function render(){if(!state)return;const s=state;$('unoArea').classList.toggle('hidden',s.mode==='blackjack');$('bjArea').classList.toggle('hidden',s.mode!=='blackjack');if(s.mode==='blackjack'){renderBJ(s);return;}const mark=JSON.stringify([s.top,s.color,s.log,s.players.map(p=>p.count)]);const placed=lastPlacement!==null&&mark!==lastPlacement&&s.log?.includes(' played ');lastPlacement=mark;if(placed)playPlaceSound();if(s.phase==='finished'&&!boardFinished){boardFinished=true;refreshBoard();}if(s.phase!=='finished')boardFinished=false;const myTurn=s.phase==='playing'&&s.players[s.turn]?.id===s.you;
 $('roomCode').textContent=s.code;$('players').replaceChildren();for(let i=0;i<s.players.length;i++){
 const p=s.players[i],el=document.createElement('div');const active=s.phase==='playing'&&i===s.turn;el.className='player'+(active?' active':'');
 const avatar=document.createElement('div');avatar.className='avatar';const shades=['#b9a4ff','#ffbb70','#70dcb5','#80b6ff','#ff95aa','#d1dd75','#8ddce6','#e7a4e2'];const skin=['#f4bb8d','#b97750','#e9a878','#815039'][i%4];const hair=['#49314b','#352b35','#754225','#272239'][i%4];
