@@ -133,7 +133,7 @@ button.deck{cursor:pointer;padding:0}button.deck:disabled{opacity:1;cursor:defau
 <div id="lobbyControls" class="handhead"><p id="lobbyText">Invite at least one friend to start.</p><button id="start" class="primary">Start game</button></div>
 <div id="playArea" class="hidden"><div class="handhead"><h3>Your hand</h3><button id="draw" class="secondary">Draw a card</button></div><p id="hint" aria-live="polite"></p><div id="hand" class="hand"></div></div>
 <p id="log" class="log" aria-live="polite"></p>
-<button id="restart" class="primary hidden">Play again</button></div><div id="bjArea" class="hidden"><div id="bjTable" class="bj-table"></div><div id="bjControls" class="bj-controls"></div></div><div id="gameError" class="error" role="alert"></div><button id="menuGame" class="secondary">Back to menu</button>
+<button id="restart" class="primary hidden">Play again</button></div><div id="bjArea" class="hidden"><div id="bjTable" class="bj-table"></div><div id="bjControls" class="bj-controls"></div></div><div id="gameError" class="error" role="alert"></div><button id="menuGame" class="secondary">Leave game</button>
 </section>
 <section class="panel leaderboard" id="leaderboard"><div class="leader-head"><div><div class="eyebrow">All players</div><h2>Leaderboard</h2></div><button class="secondary" id="refreshBoard">Refresh</button></div><p>Ranked by total wins.</p><div id="boardRows" aria-live="polite">Loading leaderboard...</div></section>
 <details class="rules"><summary>How to play</summary><ul><li>Each player starts with seven cards. Match the top card by color or symbol.</li><li>Skip skips the next player. Reverse changes direction. Draw 2 makes the next player draw two and lose their turn.</li><li>Wild lets you choose a color. Wild 4 also makes the next player draw four and lose their turn. You can play it only if you have no card matching the current color.</li><li>If you draw, your turn ends. The first player with no cards wins. In a two-player game, Reverse acts like Skip.</li></ul></details>
@@ -170,7 +170,14 @@ $('showKey').onclick=()=>{$('keyArea').classList.toggle('hidden');$('keyValue').
 $('copyKey').onclick=async()=>{try{await navigator.clipboard.writeText(profileCode);$('copyKey').textContent='Copied';}catch{$('keyValue').select();}};
 $('signOut').onclick=()=>{try{localStorage.removeItem('prismPlayerKey');sessionStorage.removeItem('prismSession');}catch{}profile=null;profileCode='';resume=null;state=null;session=null;$('keyArea').classList.add('hidden');$('keyValue').value='';profileUI();};
 $('resumeGame').onclick=async()=>{if(!resume)return;try{const d=await api('state',resume);session=resume;sessionStorage.setItem('prismSession',JSON.stringify(session));state=d.state;showGame();}catch(e){$('homeError').textContent=e.message;resume=null;profileUI();}};
-$('menuGame').onclick=async()=>{session=null;state=null;sessionStorage.removeItem('prismSession');$('game').classList.add('hidden');$('home').classList.remove('hidden');try{const d=await api('profile/login',{profileCode});setProfile(d.profile,profileCode,d.resume);}catch{}await refreshBoard();};
+$('menuGame').onclick=async()=>{
+if(!session||busy)return;
+if(state?.mode==='blackjack'&&['betting','blackjack'].includes(state.phase)&&!confirm('Leave game? This cancels the current round and returns everyone’s bets.'))return;
+busy=true;revision++;$('menuGame').disabled=true;$('gameError').textContent='';
+try{await api('leave',session);session=null;state=null;resume=null;sessionStorage.removeItem('prismSession');$('picker').classList.add('hidden');$('game').classList.add('hidden');$('home').classList.remove('hidden');$('homeError').textContent='';try{const d=await api('profile/login',{profileCode});setProfile(d.profile,profileCode,d.resume);}catch{profileUI();}await refreshBoard();}
+catch(e){$('gameError').textContent=e.message;}
+finally{busy=false;$('menuGame').disabled=false;}
+};
 async function refreshBoard(){try{const d=await api('leaderboard',{});const box=$('boardRows');box.replaceChildren();if(!d.players.length){box.textContent='No players yet.';return;}d.players.forEach((p,i)=>{const row=document.createElement('div');row.className='board-row';const rank=document.createElement('b');rank.textContent='#'+(i+1);const name=document.createElement('span');name.textContent=p.name;const stats=document.createElement('small');stats.textContent=p.wins+' wins · '+(p.games?Math.round(100*p.wins/p.games)+'%':'—');row.append(rank,name,stats);box.append(row);});}catch(e){$('boardRows').textContent='Leaderboard unavailable. Try refreshing.';}}
 $('refreshBoard').onclick=refreshBoard;
 

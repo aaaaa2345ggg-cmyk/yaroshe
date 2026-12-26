@@ -18,4 +18,5 @@ if(blackjack){for(const p of room.players){const updated=await c.query('UPDATE p
 else{const ids=room.players.map(p=>p.profileId);const updated=await c.query('UPDATE profiles SET games=games+1,wins=wins+CASE WHEN id=$2 THEN 1 ELSE 0 END WHERE id=ANY($1::text[]) RETURNING *',[ids,winnerId]);for(const row of updated.rows){const p=room.players.find(x=>x.profileId===row.id);if(p)p.stats=profile(row).stats;}}}}
 await c.query('INSERT INTO rooms(code,data,updated_at) VALUES($1,$2::jsonb,now()) ON CONFLICT(code) DO UPDATE SET data=excluded.data,updated_at=now()',[room.code,JSON.stringify(room)]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}}
 async function touchRoom(code){await pool.query('UPDATE rooms SET updated_at=now() WHERE code=$1',[code]);}
-module.exports={init,createProfile,login,leaderboard,loadRooms,saveRoom,touchRoom,claimTokens,getProfiles};
+async function deleteRoom(code){await pool.query('DELETE FROM rooms WHERE code=$1',[code]);}
+module.exports={deleteRoom,init,createProfile,login,leaderboard,loadRooms,saveRoom,touchRoom,claimTokens,getProfiles};

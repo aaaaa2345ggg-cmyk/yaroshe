@@ -66,6 +66,26 @@ if(url.pathname==='/api/profile/login'){const profile=await db.login(b.profileCo
 if(url.pathname==='/api/create'){const profile=await db.login(b.profileCode);let code;do{code=crypto.randomBytes(3).toString('hex').toUpperCase();}while(rooms.has(code));const p=newPlayer(profile);const r={code,mode:b.mode==='blackjack'?'blackjack':'uno',host:p.id,players:[p],phase:'lobby',discard:[],last:Date.now(),log:'Waiting for friends.'};await db.saveRoom(r);rooms.set(code,r);return respond(res,200,{id:p.id,state:snapshot(r,p)});}
 if(url.pathname==='/api/join'){const profile=await db.login(b.profileCode);const code=String(b.code||'').toUpperCase().trim();return await withRoom(code,async()=>{const r=rooms.get(code);if(!r)throw Error('Room unavailable.');const old=r.players.find(x=>x.profileId===profile.id);if(old)return respond(res,200,{id:old.id,state:snapshot(r,old)});if(r.phase!=='lobby')throw Error('Room unavailable.');if(r.players.length>=8)throw Error('Room is full.');const backup=structuredClone(r);const p=newPlayer(profile);r.players.push(p);r.last=Date.now();try{await db.saveRoom(r);}catch(e){rooms.set(code,backup);throw e;}return respond(res,200,{id:p.id,state:snapshot(r,p)});});}
 const code=String(b.code||'');if(url.pathname==='/api/state'){const r=rooms.get(code),p=r?.players.find(x=>x.id===b.id);if(!p)throw Error('Room expired. Create or join a room.');return respond(res,200,{state:snapshot(r,p)});}
+if(url.pathname==='/api/leave')return await withRoom(code,async()=>{
+const r=rooms.get(code),p=r?.players.find(x=>x.id===b.id);
+if(!p)throw Error('Room expired. Create or join a room.');
+const backup=structuredClone(r),index=r.players.indexOf(p),oldTurn=r.turn;
+try{
+r.players.splice(index,1);
+if(!r.players.length){await db.deleteRoom(code);rooms.delete(code);return respond(res,200,{left:true});}
+if(r.host===p.id)r.host=r.players[0].id;
+if(r.mode==='blackjack'&&['betting','blackjack'].includes(r.phase)){
+const profiles=await db.getProfiles(r.players.map(x=>x.profileId));
+for(const x of r.players){const pr=profiles.find(v=>v.id===x.profileId);if(pr){x.tokens=pr.tokens;x.stats=pr.stats;x.nextClaimAt=pr.nextClaimAt;}x.bet=0;x.bjHand=[];x.bjResult=null;x.bjNote='';x.bjStatus='waiting';}
+r.phase='lobby';r.turn=-1;r.dealer=[];r.bjDeck=[];r.winner=null;r.log=p.name+' left. Round cancelled and bets returned.';
+}else if(r.mode!=='blackjack'&&r.phase==='playing'){
+if(r.players.length<2){r.phase='lobby';r.turn=0;r.discard=[];r.deck=[];r.winner=null;for(const x of r.players)x.hand=[];r.log=p.name+' left. Waiting for players.';}
+else{if(index===oldTurn)r.turn=r.dir===1?index%r.players.length:(index-1+r.players.length)%r.players.length;else r.turn=oldTurn-(index<oldTurn?1:0);r.log=p.name+' left the table.';}
+}else{r.log=p.name+' left the table.';}
+r.last=Date.now();await db.saveRoom(r);
+}catch(e){rooms.set(code,backup);throw e;}
+return respond(res,200,{left:true});
+});
 if(url.pathname==='/api/action')return await withRoom(code,async()=>{const r=rooms.get(code),p=r?.players.find(x=>x.id===b.id);if(!p)throw Error('Room expired. Create or join a room.');const backup=structuredClone(r);try{if(r.mode==='blackjack'){if(b.action==='start'){const ids=r.players.map(x=>x.profileId);if([...rooms.values()].some(other=>other.code!==r.code&&other.mode==='blackjack'&&['betting','blackjack'].includes(other.phase)&&other.players.some(x=>ids.includes(x.profileId))))throw Error('A player is already in another Blackjack round.');const profiles=await db.getProfiles(ids);for(const x of r.players){const pr=profiles.find(v=>v.id===x.profileId);if(pr){x.tokens=pr.tokens;x.stats=pr.stats;}}}blackjackAction(r,p,b);}else action(r,p,b);r.last=Date.now();const finished=r.phase==='finished'&&backup.phase!=='finished';const winner=finished&&r.mode!=='blackjack'?p.profileId:null;await db.saveRoom(r,winner,finished&&r.mode==='blackjack');}catch(e){rooms.set(code,backup);throw e;}return respond(res,200,{state:snapshot(r,p)});});
 return respond(res,404,{error:'Not found.'});
 }catch(e){return respond(res,400,{error:safe.has(e.message)?e.message:'Could not save or load the game. Please try again.'});}});
